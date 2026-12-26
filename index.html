@@ -34,11 +34,11 @@
     }
     #music-btn {
       position: fixed;
-      right: 18px;
-      bottom: 18px;
+      right: 16px;
+      bottom: 16px;
       z-index: 20;
-      background: rgba(20, 18, 16, 0.78);
-      border: 1px solid rgba(255, 208, 172, 0.45);
+      background: rgba(20, 18, 16, 0.72);
+      border: 1px solid rgba(255, 208, 172, 0.42);
       color: #ffe8d0;
       font-family: inherit;
       font-size: 13px;
@@ -59,12 +59,12 @@
     <canvas id="out"></canvas>
   </div>
 
-  <!-- Đặt file nhạc của bạn cùng thư mục và đổi tên thành music.mp3 -->
-  <audio id="bgm" src="music.mp3" loop preload="auto"></audio>
+  <!-- Đặt file nhạc của bạn cùng thư mục với tên music.mp3 -->
+  <audio id="bgm" src="music.mp3" autoplay loop playsinline preload="auto"></audio>
   <button id="music-btn" type="button">♪ Phát nhạc</button>
 
   <script>
-    // ====== QUẢN LÝ NHẠC NỀN ======
+    // ====== TỰ ĐỘNG PHÁT NHẠC ======
     const audio = document.getElementById("bgm");
     const musicBtn = document.getElementById("music-btn");
     let userPaused = false;
@@ -79,17 +79,34 @@
       }
     }
 
-    function tryPlayMusic() {
+    function tryAutoPlay() {
       if (userPaused) return;
-      audio.play().then(updateMusicUI).catch(() => {});
+      const p = audio.play();
+      if (p !== undefined) {
+        p.then(() => {
+          updateMusicUI();
+        }).catch(() => {
+          updateMusicUI();
+        });
+      }
     }
+
+    // Thử tự phát ngay khi tải trang
+    tryAutoPlay();
+    window.addEventListener("load", tryAutoPlay);
+    // Nếu trình duyệt chặn autoplay, tự phát ngay ở lần chạm/click đầu tiên bất kỳ đâu
+    ["pointerdown", "touchstart", "click", "keydown"].forEach((evt) => {
+      window.addEventListener(evt, () => {
+        if (!userPaused && audio.paused) tryAutoPlay();
+      }, { once: true, passive: true });
+    });
 
     musicBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (audio.paused) {
         userPaused = false;
         audio.play().then(updateMusicUI).catch(() => {
-          musicBtn.textContent = "Chưa thấy file music.mp3";
+          musicBtn.textContent = "Chưa có music.mp3";
         });
       } else {
         userPaused = true;
@@ -98,9 +115,7 @@
       }
     });
 
-    window.addEventListener("pointerdown", tryPlayMusic, { once: true });
-
-    // ====== CẤU HÌNH ĐỒ HỌA & HOẠT ẢNH ======
+    // ====== CẤU HÌNH ĐỒ HỌA & TRÌNH TỰ CHUYỂN ĐỘNG GIỐNG VIDEO ======
     const OUT_W = 540, OUT_H = 960;
     const SRC_W = 270, SRC_H = 480;
     const FRAME_WIDTH = 740.0;
@@ -150,6 +165,11 @@
       [66, 462, 50, 0.55, -0.82, 0.40, false, 5.5]
     ];
 
+    const TRAIL = [
+      [282.8, 649.0], [373.6, 648.2], [459.2, 650.2], [531.5, 645.5], [584.9, 623.5],
+      [617.5, 583.2], [630.4, 532.9], [620.2, 473.0], [600.7, 433.9], [591.9, 423.8]
+    ];
+
     const WORDS = {
       1: "blossom",
       2: "pollen",
@@ -178,19 +198,16 @@
       return [(x + swayX) * K + SHIFT_X, (y + swayY) * K + SHIFT_Y];
     }
 
-    // Dữ liệu cố định tạo từ seed
     const rng = mulberry32(11);
 
     const STEMS_DATA = FLOWERS.map(([fx, fy]) => {
       const footX = 268 + rng() * 134;
       const footY = 915 + rng() * 89 - 0.35 * Math.abs(footX - 345);
       const kx = KNOT[0] + (rng() - 0.5) * 18;
-      return { fx, fy, footX, footY, kx, ky: KNOT[1], delay: rng() * 0.6 };
+      return { fx, fy, footX, footY, kx, ky: KNOT[1], delay: rng() * 0.45 };
     });
 
     const FLOWERS_DATA = FLOWERS.map(([fx, fy, size, sort], i) => {
-      const distFromTop = (fy - 240) / 400;
-      const delay = 0.8 + distFromTop * 1.4 + rng() * 1.6;
       const layers = sort === WHITE ? [6, 5] : [8, 7, 5];
       const petals = [];
       layers.forEach((count, li) => {
@@ -207,8 +224,35 @@
         ang: k * 2.39996,
         dist: 0.2 * Math.sqrt(rng())
       }));
-      return { fx, fy, size, sort, delay, petals, anthers, phase: i * 0.37 };
+      return {
+        fx, fy, size, sort,
+        appearDelay: 0.3 + rng() * 0.9,
+        petals, anthers
+      };
     });
+
+    // Đàn bướm mở màn (00:00 -> 00:03): bay từ dưới tụ lên rồi xoay thành các con bướm nhỏ
+    const INTRO_SWARM = Array.from({ length: 24 }, (_, i) => ({
+      startX: 110 + rng() * 480,
+      startY: 760 + rng() * 260,
+      targetX: FLOWERS[i % FLOWERS.length][0] + (rng() - 0.5) * 80,
+      targetY: FLOWERS[i % FLOWERS.length][1] + (rng() - 0.5) * 60,
+      size: 28 + rng() * 24,
+      flap: 6 + rng() * 4,
+      phase: rng() * Math.PI * 2,
+      delay: rng() * 0.45
+    }));
+
+    const ORBIT_SWARM = Array.from({ length: 14 }, (_, i) => ({
+      angle: (i / 14) * Math.PI * 2 + rng() * 0.4,
+      reach: 130 + rng() * 195,
+      speed: 0.45 + rng() * 0.5,
+      baseY: 300 + rng() * 290,
+      size: 26 + rng() * 13,
+      phase: rng() * Math.PI * 2,
+      flap: 5.5 + rng() * 3.5,
+      delay: i * 0.12
+    }));
 
     const STARS = Array.from({ length: 240 }, () => ({
       x: rng() * SRC_W,
@@ -216,17 +260,6 @@
       r: 0.5 + Math.pow(rng(), 3) * 1.3,
       phase: rng() * Math.PI * 2,
       col: ["255,238,214", "255,206,146", "206,220,255"][Math.floor(rng() * 3)]
-    }));
-
-    const SWARM = Array.from({ length: 14 }, (_, i) => ({
-      angle: (i / 14) * Math.PI * 2 + rng() * 0.4,
-      reach: 120 + rng() * 210,
-      speed: 0.5 + rng() * 0.6,
-      liftBase: 320 + rng() * 280,
-      size: 26 + rng() * 14,
-      phase: rng() * Math.PI * 2,
-      flap: 5.5 + rng() * 3.5,
-      delay: i * 0.18
     }));
 
     const SPARKLES = Array.from({ length: 34 }, (_, i) => {
@@ -240,7 +273,6 @@
       };
     });
 
-    // Offscreen canvas
     const srcCanvas = document.createElement("canvas");
     srcCanvas.width = SRC_W;
     srcCanvas.height = SRC_H;
@@ -319,7 +351,7 @@
 
       if (glowFlag) {
         const gl = sctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 2.2);
-        gl.addColorStop(0, "rgba(255,190,104,0.7)");
+        gl.addColorStop(0, "rgba(255,190,104,0.72)");
         gl.addColorStop(1, "rgba(255,190,104,0)");
         sctx.fillStyle = gl;
         sctx.beginPath();
@@ -365,18 +397,18 @@
       kctx.restore();
     }
 
-    let startTime = performance.now();
+    const startTime = performance.now();
 
     function renderFrame(now) {
-      const t = (now - startTime) * 0.001; // giây từ lúc mở trang
-      const sway = Math.sin(t * 0.9) * 4.5;
+      const t = (now - startTime) * 0.001;
+      const sway = Math.sin(t * 0.9) * 4.2;
 
       sctx.fillStyle = "#000";
       sctx.fillRect(0, 0, SRC_W, SRC_H);
       kctx.fillStyle = "#000";
       kctx.fillRect(0, 0, SRC_W, SRC_H);
 
-      // 1. Sao lấp lánh nền
+      // Sao nền
       for (const st of STARS) {
         const twinkle = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.1 + st.phase), 2);
         sctx.fillStyle = `rgba(${st.col},${twinkle})`;
@@ -385,44 +417,44 @@
         sctx.fill();
       }
 
-      // 2. Cuống hoa mọc dần lên từ 0s -> 2.4s
+      // 1. Cuống hoa mọc từ 1.2s -> 2.8s (đúng nhịp trong video)
       setKind(3);
       for (const st of STEMS_DATA) {
-        const grow = smoothstep(st.delay, st.delay + 1.8, t);
+        const grow = smoothstep(1.2 + st.delay, 2.8 + st.delay, t);
         if (grow <= 0.01) continue;
-        const [bx, by] = toCanvas(st.footX, st.footY);
-        const [kx, ky] = toCanvas(st.kx, st.ky);
         const [tx, ty] = toCanvas(st.fx + sway * 0.7, st.fy);
-        const ex = bx + (tx - bx) * grow;
-        const ey = by + (ty - by) * grow;
-        const cx = bx + (kx - bx) * grow;
-        const cy = by + (ky - by) * grow;
+        const [kx, ky] = toCanvas(st.kx, st.ky);
+        const [bx, by] = toCanvas(st.footX, st.footY);
+        const ex = tx + (bx - tx) * grow;
+        const ey = ty + (by - ty) * grow;
+        const cx = tx + (kx - tx) * grow;
+        const cy = ty + (ky - ty) * grow;
 
-        const g = sctx.createLinearGradient(bx, by, ex, ey);
-        g.addColorStop(0, "rgb(148,160,96)");
-        g.addColorStop(0.25, "rgb(84,104,54)");
-        g.addColorStop(1, "rgb(52,70,34)");
+        const g = sctx.createLinearGradient(tx, ty, ex, ey);
+        g.addColorStop(0, "rgb(52,70,34)");
+        g.addColorStop(0.75, "rgb(84,104,54)");
+        g.addColorStop(1, "rgb(148,160,96)");
         sctx.strokeStyle = g;
         sctx.lineWidth = 2.6 * K;
         sctx.lineCap = "round";
         sctx.beginPath();
-        sctx.moveTo(bx, by);
+        sctx.moveTo(tx, ty);
         sctx.quadraticCurveTo(cx, cy, ex, ey);
         sctx.stroke();
 
         kctx.lineWidth = 3 * K;
         kctx.beginPath();
-        kctx.moveTo(bx, by);
+        kctx.moveTo(tx, ty);
         kctx.quadraticCurveTo(cx, cy, ex, ey);
         kctx.stroke();
       }
 
-      // 3. Hoa nở dần từ 0.8s -> 5.0s
+      // 2. Bó hoa hiện rõ từ 0.3s -> 2.4s
       for (const fl of FLOWERS_DATA) {
-        const bloom = smoothstep(fl.delay, fl.delay + 1.4, t);
+        const bloom = smoothstep(fl.appearDelay, fl.appearDelay + 1.2, t);
         if (bloom <= 0.01) continue;
         const [cx, cy] = toCanvas(fl.fx + sway * 0.9, fl.fy);
-        const r = fl.size * K * (0.25 + 0.75 * bloom);
+        const r = fl.size * K * (0.4 + 0.6 * bloom);
         const [base, edge] = PETAL_COLORS[fl.sort];
 
         for (const p of fl.petals) {
@@ -452,7 +484,6 @@
           kctx.restore();
         }
 
-        // Nhụy vàng
         for (const an of fl.anthers) {
           const px = cx + Math.cos(an.ang) * (r * an.dist);
           const py = cy + Math.sin(an.ang) * (r * an.dist);
@@ -467,8 +498,8 @@
         }
       }
 
-      // 4. Ruy băng organza hiện ra & bay nhẹ từ 2.2s -> 5.2s
-      const ribbonReveal = smoothstep(2.2, 5.2, t);
+      // 3. Ruy-băng organza bung ra từ 2.4s -> 4.0s
+      const ribbonReveal = smoothstep(2.4, 4.0, t);
       const tailSway = Math.sin(t * 1.15) * 9.5;
       drawSheet(LEFT_TAIL, 0.25, ribbonReveal, tailSway);
       drawSheet(RIGHT_TAIL, 0.25, ribbonReveal, tailSway * 0.85);
@@ -483,22 +514,57 @@
         sctx.fill();
       }
 
-      // 5. Đàn bướm nhỏ bay xoắn ốc quanh bó hoa (giống 00:00 -> 00:14 trong video)
-      for (const b of SWARM) {
-        const localT = t - b.delay;
-        if (localT < 0) continue;
-        const cycle = (localT % 10.0) / 10.0;
-        const ang = b.angle + cycle * Math.PI * 2 * b.speed;
-        const reach = b.reach * (0.65 + 0.35 * Math.sin(cycle * Math.PI));
-        const bx = KNOT[0] + Math.cos(ang) * reach;
-        const by = b.liftBase - cycle * 240 + Math.sin(ang * 2) * 35;
-        const fade = smoothstep(0.0, 0.15, cycle) * (1 - smoothstep(0.85, 1.0, cycle));
-        const spread = 0.25 + 0.85 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
-        drawButterfly(bx, by, b.size, Math.cos(ang) * 0.4, spread, fade * 0.9, false);
+      // 4. Đàn bướm mở màn bay từ dưới lên tụ lại (00:00 -> 00:03)
+      for (const b of INTRO_SWARM) {
+        const p = smoothstep(b.delay, b.delay + 1.8, t);
+        const fade = (1 - smoothstep(1.9 + b.delay, 3.2 + b.delay, t)) * smoothstep(0, 0.25, t);
+        if (fade <= 0.02) continue;
+        const bx = b.startX + (b.targetX - b.startX) * p + Math.sin(t * 3 + b.phase) * 14 * (1 - p);
+        const by = b.startY + (b.targetY - b.startY) * p;
+        const spread = 0.25 + 0.9 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
+        drawButterfly(bx, by, b.size, Math.sin(t * 2 + b.phase) * 0.25, spread, fade, false);
       }
 
-      // 6. 6 con bướm chính đậu/bay và vỗ cánh nhẹ nhàng
-      const bfAppear = smoothstep(2.8, 5.6, t);
+      // 5. Đàn bướm nhỏ bay lượn quanh hoa sau khi hoa đã nở (từ 3.0s trở đi)
+      const swarmAlpha = smoothstep(3.0, 4.5, t);
+      if (swarmAlpha > 0.02) {
+        for (const b of ORBIT_SWARM) {
+          const lt = Math.max(0, t - 2.6 - b.delay);
+          const cycle = (lt % 10.0) / 10.0;
+          const ang = b.angle + cycle * Math.PI * 2 * b.speed;
+          const reach = b.reach * (0.65 + 0.35 * Math.sin(cycle * Math.PI));
+          const bx = KNOT[0] + Math.cos(ang) * reach;
+          const by = b.baseY - cycle * 190 + Math.sin(ang * 2) * 30;
+          const fade = swarmAlpha * smoothstep(0, 0.15, cycle) * (1 - smoothstep(0.85, 1, cycle));
+          const spread = 0.25 + 0.85 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
+          drawButterfly(bx, by, b.size, Math.cos(ang) * 0.4, spread, fade * 0.9, false);
+        }
+      }
+
+      // 6. Vệt sáng vàng phía sau con bướm bay (xuất hiện từ 3.2s)
+      const trailAlpha = smoothstep(3.2, 4.6, t);
+      if (trailAlpha > 0.02) {
+        for (let i = 0; i < TRAIL.length - 1; i++) {
+          const [x1, y1] = toCanvas(TRAIL[i][0], TRAIL[i][1]);
+          const [x2, y2] = toCanvas(TRAIL[i + 1][0], TRAIL[i + 1][1]);
+          for (let s = 0; s < 5; s++) {
+            const f = s / 5;
+            const px = x1 + (x2 - x1) * f + Math.sin(t * 2 + i + s) * 3.5;
+            const py = y1 + (y2 - y1) * f + Math.cos(t * 2 + i + s) * 3.5;
+            sctx.fillStyle = `rgba(255,204,126,${trailAlpha * (1 - i / TRAIL.length) * 0.75})`;
+            sctx.beginPath();
+            sctx.arc(px, py, 1.4 * K, 0, Math.PI * 2);
+            sctx.fill();
+            setKind(6);
+            kctx.beginPath();
+            kctx.arc(px, py, 2 * K, 0, Math.PI * 2);
+            kctx.fill();
+          }
+        }
+      }
+
+      // 7. 6 con bướm lớn đậu quanh viền hoa & vỗ cánh
+      const bfAppear = smoothstep(2.6, 4.2, t);
       for (const [bx, by, size, hx, hy, baseSpread, flying, phase] of BUTTERFLIES) {
         const ang = Math.atan2(hy, hx) + Math.PI / 2;
         const spread = flying
@@ -509,7 +575,7 @@
         drawButterfly(fx, fy, size, ang, spread, bfAppear, flying);
       }
 
-      // 7. Tia lấp lánh
+      // 8. Tia lấp lánh
       for (const sp of SPARKLES) {
         const shine = Math.pow(0.5 + 0.5 * Math.sin(t * 2.8 + sp.phase), 6);
         if (shine < 0.08) continue;
@@ -527,11 +593,10 @@
         kctx.fill();
       }
 
-      // ====== CHUYỂN SANG LƯỚI CHỮ ASCII / TEXT ART ======
+      // ====== CHUYỂN SANG LƯỚI KÝ TỰ ASCII / TEXT ART ======
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, OUT_W, OUT_H);
 
-      // Hiệu ứng bloom phát sáng nhẹ phía sau chữ
       ctx.save();
       ctx.filter = "blur(10px)";
       ctx.globalAlpha = 0.45;
@@ -561,8 +626,6 @@
           ctx.fillText(ch, c * CELL, r * CELL);
         }
       }
-
-      // (Đã xóa hoàn toàn phần vẽ 3 dòng chữ HUD góc dưới bên trái)
 
       requestAnimationFrame(renderFrame);
     }
