@@ -3,41 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Butterfly Blossoms</title>
+  <title>Butterfly Blossoms 3D</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
       background: #000;
-      color: #e1e1e6;
-      font-family: Consolas, "JetBrains Mono", "Courier New", Menlo, monospace;
       overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    #stage {
-      position: relative;
-      height: 100vh;
-      max-width: 100vw;
-      aspect-ratio: 9 / 16;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      font-family: Consolas, "JetBrains Mono", "Courier New", monospace;
     }
     canvas {
+      display: block;
       width: 100%;
       height: 100%;
-      display: block;
-      object-fit: contain;
     }
     #music-btn {
       position: fixed;
-      right: 16px;
-      bottom: 16px;
+      right: 18px;
+      bottom: 18px;
       z-index: 20;
-      background: rgba(20, 18, 16, 0.75);
+      background: rgba(20, 18, 16, 0.72);
       border: 1px solid rgba(255, 208, 172, 0.45);
       color: #ffe8d0;
       font-family: inherit;
@@ -50,20 +36,27 @@
     }
     #music-btn.playing {
       border-color: #ffbe68;
-      box-shadow: 0 0 12px rgba(255, 190, 104, 0.35);
+      box-shadow: 0 0 14px rgba(255, 190, 104, 0.45);
     }
   </style>
 </head>
 <body>
-  <div id="stage">
-    <canvas id="out"></canvas>
-  </div>
-
+  <!-- Đặt file nhạc của bạn cùng thư mục với tên music.mp3 -->
   <audio id="bgm" src="music.mp3" autoplay loop playsinline preload="auto"></audio>
   <button id="music-btn" type="button">♪ Phát nhạc</button>
 
-  <script>
-    // ====== TỰ ĐỘNG PHÁT NHẠC ======
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    // ====== QUẢN LÝ TỰ ĐỘNG PHÁT NHẠC ======
     const audio = document.getElementById("bgm");
     const musicBtn = document.getElementById("music-btn");
     let userPaused = false;
@@ -108,16 +101,169 @@
       }
     });
 
-    // ====== CẤU HÌNH ĐỘ NÉT CAO ======
-    const OUT_W = 1080, OUT_H = 1920;
-    const SRC_W = 540, SRC_H = 960;
-    const FRAME_WIDTH = 740.0;
-    const CAMERA_CENTER = [346.0, 688.0];
-    const K = SRC_W / FRAME_WIDTH;
-    const SHIFT_X = SRC_W / 2 - CAMERA_CENTER[0] * K;
-    const SHIFT_Y = SRC_H / 2 - CAMERA_CENTER[1] * K;
+    // ====== KHỞI TẠO CẢNH 3D THREE.JS ======
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x000000);
+    scene.fog = new THREE.FogExp2(0x050302, 0.00075);
 
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 1, 4000);
+    camera.position.set(0, 40, 1080);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    document.body.appendChild(renderer.domElement);
+
+    // Ánh sáng 3D giống thông số KEY_LIGHT / FILL_LIGHT / AMBIENT trong bản Python
+    const ambient = new THREE.AmbientLight(0xffd8b4, 0.55);
+    scene.add(ambient);
+
+    const keyLight = new THREE.DirectionalLight(0xffe8d0, 2.2);
+    keyLight.position.set(340, 660, 660);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xb0c2f0, 0.75);
+    fillLight.position.set(-800, 200, 550);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.PointLight(0xffbe68, 2.5, 900);
+    rimLight.position.set(-60, -10, 240);
+    scene.add(rimLight);
+
+    // Nhóm toàn bộ bó hoa 3D
+    const bouquet = new THREE.Group();
+    scene.add(bouquet);
+
+    // Bộ chuyển đổi tọa độ từ bản Python sang hệ tọa độ 3D Three.js
+    const CENTER_X = 346.0, CENTER_Y = 580.0;
+    const to3D = (x, y, z = 0) => new THREE.Vector3(x - CENTER_X, -(y - CENTER_Y), z);
+
+    // ====== TẠO TEXTURE CÁNH BƯỚM CÓ GÂN CHI TIẾT ======
+    function createWingTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext("2d");
+
+      ctx.clearRect(0, 0, 256, 256);
+
+      // Nền cánh chuyển màu vàng ấm -> trắng ngà -> xanh nhạt viền ngoài
+      const grad = ctx.createRadialGradient(20, 140, 10, 120, 120, 175);
+      grad.addColorStop(0, "rgba(255, 200, 120, 0.95)");
+      grad.addColorStop(0.55, "rgba(255, 224, 182, 0.80)");
+      grad.addColorStop(1, "rgba(210, 222, 245, 0.52)");
+
+      // Cánh trước
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(10, 130);
+      ctx.bezierCurveTo(60, 20, 235, 10, 238, 95);
+      ctx.bezierCurveTo(230, 150, 110, 155, 10, 130);
+      ctx.fill();
+
+      // Cánh sau
+      ctx.beginPath();
+      ctx.moveTo(10, 130);
+      ctx.bezierCurveTo(140, 130, 188, 195, 105, 238);
+      ctx.bezierCurveTo(45, 242, 12, 190, 10, 130);
+      ctx.fill();
+
+      // Gân cánh sắc nét
+      ctx.strokeStyle = "rgba(255, 246, 232, 0.92)";
+      ctx.lineWidth = 2.6;
+      [
+        [220, 50], [232, 85], [218, 120], [160, 138],
+        [152, 178], [130, 212], [85, 232]
+      ].forEach(([vx, vy]) => {
+        ctx.beginPath();
+        ctx.moveTo(14, 130);
+        ctx.quadraticCurveTo((14 + vx) * 0.5, (130 + vy) * 0.45, vx, vy);
+        ctx.stroke();
+      });
+
+      // Chấm sáng viền cánh
+      ctx.fillStyle = "rgba(255, 250, 240, 0.9)";
+      [[225, 65], [230, 92], [214, 115], [148, 185], [122, 212], [90, 228]].forEach(([sx, sy]) => {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    const wingTex = createWingTexture();
+    const wingGeo = new THREE.PlaneGeometry(1, 1, 4, 4);
+    // Dịch gốc xoay về sát thân bướm
+    wingGeo.translate(0.46, 0, 0);
+
+    // uốn nhẹ cánh tạo độ cong 3D
+    const wPos = wingGeo.attributes.position;
+    for (let i = 0; i < wPos.count; i++) {
+      const x = wPos.getX(i);
+      wPos.setZ(i, Math.sin(x * Math.PI) * 0.08);
+    }
+    wingGeo.computeVertexNormals();
+
+    function createButterfly3D(size, isGlowing = false) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        map: wingTex,
+        transparent: true,
+        side: THREE.DoubleSide,
+        roughness: 0.35,
+        metalness: 0.15,
+        emissive: isGlowing ? new THREE.Color(0xffbe68) : new THREE.Color(0x553820),
+        emissiveIntensity: isGlowing ? 0.85 : 0.35,
+        depthWrite: false
+      });
+
+      const leftWing = new THREE.Mesh(wingGeo, mat);
+      const rightWing = new THREE.Mesh(wingGeo, mat);
+      rightWing.scale.x = -1;
+
+      leftWing.scale.set(size * 0.65, size * 0.65, size * 0.65);
+      rightWing.scale.set(-size * 0.65, size * 0.65, size * 0.65);
+
+      const bodyGeo = new THREE.CapsuleGeometry(size * 0.032, size * 0.34, 4, 8);
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6b4628, roughness: 0.7 });
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+
+      g.add(leftWing, rightWing, body);
+      g.userData = { leftWing, rightWing };
+      return g;
+    }
+
+    // ====== TẠO CÁNH HOA 3D CONG TỰ NHIÊN ======
+    function createPetalGeometry() {
+      const geo = new THREE.PlaneGeometry(0.65, 1.0, 6, 8);
+      geo.translate(0, 0.5, 0);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        const y = pos.getY(i);
+        // Thu hẹp phần cuống và bo tròn đỉnh cánh hoa
+        const widthProfile = Math.sin(Math.pow(y, 0.72) * Math.PI);
+        x *= 0.32 + 0.88 * widthProfile;
+        // Độ khum hình chén & uốn ngược nhẹ ở mép cánh
+        const z = (x * x) * 1.15 - Math.pow(y, 2.2) * 0.28 + Math.sin(y * 3.14) * 0.14;
+        pos.setXYZ(i, x, y, z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    const petalGeo = createPetalGeometry();
     const PEACH = 0, CREAM = 1, WHITE = 2;
+    const FLOWER_PALETTES = [
+      { base: 0xe08254, emissive: 0x3b1a0c },
+      { base: 0xecc078, emissive: 0x33200a },
+      { base: 0xf4eee6, emissive: 0x24201c }
+    ];
+
     const FLOWERS = [
       [364, 534, 46, PEACH], [298, 432, 42, PEACH], [352, 374, 40, PEACH], [412, 628, 40, PEACH],
       [446, 522, 34, PEACH], [405, 490, 32, PEACH], [292, 525, 33, PEACH], [284, 620, 31, PEACH],
@@ -137,487 +283,245 @@
       [406, 566, 20, WHITE], [272, 276, 17, WHITE], [526, 338, 18, WHITE], [430, 395, 19, WHITE]
     ];
 
-    const PETAL_COLORS = [
-      [[196, 98, 56], [236, 148, 98], [255, 218, 186]],  // PEACH
-      [[208, 132, 68], [244, 184, 120], [255, 236, 204]], // CREAM
-      [[188, 174, 150], [228, 220, 204], [255, 252, 248]] // WHITE
-    ];
+    const flowerMeshes = [];
+    const stemMeshes = [];
+    const pollenGeo = new THREE.SphereGeometry(1, 6, 6);
+    const pollenMat = new THREE.MeshBasicMaterial({ color: 0xffce60 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x546836, roughness: 0.75 });
+    const knotPos = to3D(347, 733, 10);
 
-    const KNOT = [347.0, 733.0];
-    const LEFT_BOW = [[[334,716],[330,729],[334,742]],[[291,668],[283,710],[290,752]],[[248,643],[233,700],[236,763]],[[215,642],[181,694],[190,754]]];
-    const RIGHT_BOW = [[[360,716],[364,729],[360,744]],[[405,689],[413,730],[407,768]],[[456,670],[470,724],[462,788]],[[500,676],[515,726],[500,784]]];
-    const LEFT_TAIL = [[[330,744],[337,748],[344,750]],[[284,806],[303,815],[326,820]],[[238,880],[257,885],[280,890]],[[229,950],[249,954],[270,946]],[[262,1014],[279,1000],[296,982]],[[310,1062],[324,1038],[337,1014]]];
-    const RIGHT_TAIL = [[[350,744],[358,747],[366,744]],[[362,812],[382,811],[402,800]],[[392,884],[413,880],[434,868]],[[411,964],[433,960],[456,950]],[[411,1054],[434,1056],[459,1046]],[[386,1146],[408,1154],[430,1161]]];
+    FLOWERS.forEach(([fx, fy, size, sort], idx) => {
+      const dx = (fx - 346) / 310;
+      const dy = (fy - 455) / 250;
+      const dz = 135 * Math.sqrt(Math.max(0.02, 1 - dx * dx - dy * dy)) - 30;
+      const pos = to3D(fx, fy, dz);
 
-    const BUTTERFLIES = [
-      [203, 297, 112, 0.30, -0.95, 0.45, false, 0.0],
-      [508, 318, 116, -0.34, -0.92, 0.74, false, 1.3],
-      [282.8, 647.3, 96, -0.94, -0.31, 1.05, true, 2.4],
-      [98, 634, 80, 0.22, -0.95, 0.71, false, 3.6],
-      [612, 548, 62, -0.42, -0.88, 0.56, false, 4.7],
-      [66, 462, 54, 0.55, -0.82, 0.48, false, 5.5]
-    ];
+      const fg = new THREE.Group();
+      fg.position.copy(pos);
+      // Xoay mặt bông hoa theo độ cong vòm cầu 3D
+      fg.lookAt(pos.x * 1.9, pos.y * 1.6 + 80, pos.z + 320);
 
-    const TRAIL = [
-      [282.8, 649.0], [373.6, 648.2], [459.2, 650.2], [531.5, 645.5], [584.9, 623.5],
-      [617.5, 583.2], [630.4, 532.9], [620.2, 473.0], [600.7, 433.9], [591.9, 423.8]
-    ];
+      const pal = FLOWER_PALETTES[sort];
+      const mat = new THREE.MeshStandardMaterial({
+        color: pal.base,
+        emissive: pal.emissive,
+        roughness: 0.55,
+        metalness: 0.05,
+        side: THREE.DoubleSide
+      });
 
-    function mulberry32(a) {
-      return function () {
-        let t = a += 0x6D2B79F5;
-        t = Math.imul(t ^ (t >>> 15), t | 1);
-        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-    }
-
-    function smoothstep(a, b, x) {
-      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-      return t * t * (3 - 2 * t);
-    }
-
-    function toCanvas(x, y, swayX = 0, swayY = 0) {
-      return [(x + swayX) * K + SHIFT_X, (y + swayY) * K + SHIFT_Y];
-    }
-
-    const rng = mulberry32(11);
-
-    const STEMS_DATA = FLOWERS.map(([fx, fy]) => {
-      const footX = 268 + rng() * 134;
-      const footY = 915 + rng() * 89 - 0.35 * Math.abs(footX - 345);
-      const kx = KNOT[0] + (rng() - 0.5) * 18;
-      return { fx, fy, footX, footY, kx, ky: KNOT[1], delay: rng() * 0.45 };
-    });
-
-    const FLOWERS_DATA = FLOWERS.map(([fx, fy, size, sort]) => {
       const layers = sort === WHITE ? [6, 5] : [8, 7, 5];
-      const petals = [];
       layers.forEach((count, li) => {
-        const rot0 = rng() * Math.PI * 2;
+        const s = size * (1.12 - li * 0.25);
+        const tilt = 0.55 + li * 0.35;
         for (let p = 0; p < count; p++) {
-          petals.push({
-            li,
-            ang: rot0 + (p / count) * Math.PI * 2 + (rng() - 0.5) * 0.22,
-            shade: 0.78 + rng() * 0.28,
-            lenMul: 0.90 + rng() * 0.16
-          });
+          const pm = new THREE.Mesh(petalGeo, mat);
+          pm.scale.set(s, s, s);
+          pm.rotation.order = "ZYX";
+          pm.rotation.z = (p / count) * Math.PI * 2 + li * 0.45 + idx * 0.1;
+          pm.rotation.x = tilt;
+          fg.add(pm);
         }
       });
-      const anthers = Array.from({ length: 14 }, (_, k) => ({
-        ang: k * 2.39996,
-        dist: 0.19 * Math.sqrt(rng())
-      }));
-      return { fx, fy, size, sort, appearDelay: 0.25 + rng() * 0.9, petals, anthers };
+
+      // Nhụy hoa 3D
+      for (let k = 0; k < 8; k++) {
+        const a = k * 2.39996;
+        const r = size * 0.16 * Math.sqrt((k + 1) / 8);
+        const bead = new THREE.Mesh(pollenGeo, pollenMat);
+        bead.scale.setScalar(Math.max(1.5, size * 0.065));
+        bead.position.set(Math.cos(a) * r, Math.sin(a) * r, size * 0.22);
+        fg.add(bead);
+      }
+
+      fg.userData = { targetScale: 1, delay: 0.25 + (idx % 12) * 0.11 };
+      fg.scale.setScalar(0.001);
+      bouquet.add(fg);
+      flowerMeshes.push(fg);
+
+      // Cuống hoa 3D
+      const footX = 270 + ((idx * 37) % 130);
+      const footY = 930 + ((idx * 53) % 70);
+      const basePt = to3D(footX, footY, ((idx % 5) - 2) * 8);
+      const midPt = knotPos.clone().add(new THREE.Vector3(((fx - 347) * 0.06), 0, ((idx % 3) - 1) * 5));
+      const curve = new THREE.CatmullRomCurve3([basePt, midPt, pos.clone().add(new THREE.Vector3(0, 0, -12))]);
+      const tubeGeo = new THREE.TubeGeometry(curve, 14, 2.8, 5, false);
+      const stem = new THREE.Mesh(tubeGeo, stemMat);
+      stem.userData = { delay: 0.9 + (idx % 10) * 0.08 };
+      stem.scale.y = 0.001;
+      bouquet.add(stem);
+      stemMeshes.push(stem);
     });
 
-    const INTRO_SWARM = Array.from({ length: 24 }, (_, i) => ({
-      startX: 110 + rng() * 480,
-      startY: 760 + rng() * 260,
-      targetX: FLOWERS[i % FLOWERS.length][0] + (rng() - 0.5) * 80,
-      targetY: FLOWERS[i % FLOWERS.length][1] + (rng() - 0.5) * 60,
-      size: 28 + rng() * 24,
-      flap: 6 + rng() * 4,
-      phase: rng() * Math.PI * 2,
-      delay: rng() * 0.45
-    }));
-
-    const ORBIT_SWARM = Array.from({ length: 14 }, (_, i) => ({
-      angle: (i / 14) * Math.PI * 2 + rng() * 0.4,
-      reach: 135 + rng() * 195,
-      speed: 0.45 + rng() * 0.5,
-      baseY: 300 + rng() * 290,
-      size: 28 + rng() * 14,
-      phase: rng() * Math.PI * 2,
-      flap: 5.5 + rng() * 3.5,
-      delay: i * 0.12
-    }));
-
-    const STARS = Array.from({ length: 300 }, () => ({
-      x: rng() * SRC_W,
-      y: rng() * SRC_H,
-      r: 0.5 + Math.pow(rng(), 3) * 1.5,
-      phase: rng() * Math.PI * 2,
-      col: ["255,238,214", "255,206,146", "206,220,255"][Math.floor(rng() * 3)]
-    }));
-
-    const SPARKLES = Array.from({ length: 38 }, (_, i) => {
-      const fl = FLOWERS[i % FLOWERS.length];
-      const ang = rng() * Math.PI * 2;
-      return {
-        x: fl[0] + Math.cos(ang) * fl[2] * 0.9,
-        y: fl[1] + Math.sin(ang) * fl[2] * 0.9,
-        phase: rng() * Math.PI * 2,
-        arm: 8 + rng() * 16
-      };
+    // ====== NƠ RUY-BĂNG ORGANZA 3D BÁN TRONG SUỐT ======
+    const ribbonGroup = new THREE.Group();
+    const ribbonMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf6e0cc,
+      emissive: 0x3a2414,
+      transparent: true,
+      opacity: 0.42,
+      roughness: 0.25,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false
     });
 
-    const srcCanvas = document.createElement("canvas");
-    srcCanvas.width = SRC_W;
-    srcCanvas.height = SRC_H;
-    const sctx = srcCanvas.getContext("2d");
-
-    // Tạo pattern lưới chữ ASCII siêu mảnh (vẽ 1 lần, không tốn CPU)
-    const asciiPatternCanvas = document.createElement("canvas");
-    asciiPatternCanvas.width = 160;
-    asciiPatternCanvas.height = 120;
-    const pctx = asciiPatternCanvas.getContext("2d");
-    pctx.fillStyle = "rgba(0,0,0,0)";
-    pctx.clearRect(0, 0, 160, 120);
-    pctx.fillStyle = "rgba(255,255,255,0.28)";
-    pctx.font = "bold 7px Consolas, 'Courier New', monospace";
-    const words = ["blossom", "butterfly", "organza", "pollen", "stem"];
-    for (let y = 7; y < 120; y += 8) {
-      const line = words[Math.floor(y / 8) % words.length].repeat(6);
-      pctx.fillText(line, 0, y);
+    function addRibbonCurve(pts, radius) {
+      const vecs = pts.map(([x, y, z]) => to3D(x, y, z));
+      const curve = new THREE.CatmullRomCurve3(vecs);
+      const geo = new THREE.TubeGeometry(curve, 24, radius, 8, false);
+      // Dẹt ống tròn thành dải ruy-băng
+      geo.scale(1.0, 1.0, 0.22);
+      const mesh = new THREE.Mesh(geo, ribbonMat);
+      ribbonGroup.add(mesh);
     }
 
-    const out = document.getElementById("out");
-    out.width = OUT_W;
-    out.height = OUT_H;
-    const ctx = out.getContext("2d");
+    // 2 vòng nơ trái / phải
+    addRibbonCurve([[336, 725, 42], [275, 675, 58], [210, 675, 38], [220, 745, 36], [336, 738, 42]], 28);
+    addRibbonCurve([[358, 725, 42], [420, 682, 58], [492, 690, 38], [486, 765, 36], [358, 738, 42]], 28);
+    // 2 dải đuôi ruy-băng dài uốn lượn
+    addRibbonCurve([[338, 744, 34], [295, 815, 42], [250, 900, 26], [268, 985, 38], [322, 1055, 22]], 22);
+    addRibbonCurve([[356, 744, 34], [385, 820, 40], [422, 910, 28], [435, 1020, 44], [408, 1148, 28]], 22);
 
-    const asciiPattern = ctx.createPattern(asciiPatternCanvas, "repeat");
+    // Nút thắt ở giữa
+    const knotMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(20, 16, 12),
+      new THREE.MeshStandardMaterial({ color: 0xecb07c, emissive: 0x3b2210, roughness: 0.4 })
+    );
+    knotMesh.scale.set(1.0, 1.15, 0.78);
+    knotMesh.position.copy(to3D(347, 733, 46));
+    ribbonGroup.add(knotMesh);
 
-    function drawSheet(rows, alpha, reveal, swayX) {
-      if (reveal <= 0.01) return;
-      sctx.save();
-      sctx.globalAlpha = reveal;
-      sctx.beginPath();
-      const maxIdx = Math.max(1, Math.floor((rows.length - 1) * reveal));
-      for (let i = 0; i <= maxIdx; i++) {
-        const [x, y] = toCanvas(rows[i][0][0], rows[i][0][1], swayX * (i / rows.length));
-        if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
-      }
-      for (let i = maxIdx; i >= 0; i--) {
-        const [x, y] = toCanvas(rows[i][2][0], rows[i][2][1], swayX * (i / rows.length));
-        sctx.lineTo(x, y);
-      }
-      sctx.closePath();
+    ribbonGroup.scale.setScalar(0.001);
+    bouquet.add(ribbonGroup);
 
-      const grad = sctx.createLinearGradient(0, toCanvas(0, 640)[1], 0, toCanvas(0, 1140)[1]);
-      grad.addColorStop(0, `rgba(248,228,210,${alpha + 0.14})`);
-      grad.addColorStop(0.5, `rgba(242,216,192,${alpha})`);
-      grad.addColorStop(1, `rgba(232,174,126,${alpha + 0.16})`);
-      sctx.fillStyle = grad;
-      sctx.fill();
+    // ====== ĐÀN BƯỚM 3D ĐẬU & BAY XOẮN ỐC ======
+    const mainButterflies = [
+      { pos: [203, 297, 130], size: 108, rot: [0.2, 0.35, -0.35], flying: false, phase: 0.0 },
+      { pos: [508, 318, 135], size: 112, rot: [0.15, -0.4, 0.38], flying: false, phase: 1.4 },
+      { pos: [282, 647, 195], size: 96, rot: [0.1, 0.25, 1.2], flying: true, phase: 2.3 },
+      { pos: [98, 634, 95], size: 80, rot: [0.2, 0.3, -0.2], flying: false, phase: 3.5 },
+      { pos: [612, 548, 95], size: 64, rot: [0.1, -0.35, 0.45], flying: false, phase: 4.8 },
+      { pos: [66, 462, 65], size: 58, rot: [0.1, 0.25, -0.55], flying: false, phase: 5.7 }
+    ].map((cfg) => {
+      const bf = createButterfly3D(cfg.size, cfg.flying);
+      bf.position.copy(to3D(...cfg.pos));
+      bf.rotation.set(...cfg.rot);
+      bf.userData.basePos = bf.position.clone();
+      bf.userData.cfg = cfg;
+      bouquet.add(bf);
+      return bf;
+    });
 
-      // Viền sáng sắc nét cho dải ruy-băng organza
-      sctx.strokeStyle = "rgba(255,238,218,0.92)";
-      sctx.lineWidth = 1.8 * K;
-      sctx.stroke();
+    const swarmButterflies = Array.from({ length: 18 }, (_, i) => {
+      const bf = createButterfly3D(34 + (i % 4) * 7, i % 3 === 0);
+      bf.userData.angle = (i / 18) * Math.PI * 2;
+      bf.userData.radius = 180 + (i % 5) * 48;
+      bf.userData.speed = 0.42 + (i % 4) * 0.14;
+      bf.userData.yBase = -260 + (i % 6) * 105;
+      bf.userData.phase = i * 0.7;
+      bouquet.add(bf);
+      return bf;
+    });
 
-      // Đường gân nếp gấp giữa dải
-      sctx.beginPath();
-      for (let i = 0; i <= maxIdx; i++) {
-        const [x, y] = toCanvas(rows[i][1][0], rows[i][1][1], swayX * (i / rows.length));
-        if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
-      }
-      sctx.strokeStyle = "rgba(255,236,210,0.4)";
-      sctx.lineWidth = 1.2 * K;
-      sctx.stroke();
-      sctx.restore();
+    // ====== BẦU TRỜI SAO & BỤI VÀNG 3D ======
+    const starCount = 450;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      starPos[i * 3] = (Math.random() - 0.5) * 1600;
+      starPos[i * 3 + 1] = (Math.random() - 0.5) * 1800;
+      starPos[i * 3 + 2] = -350 - Math.random() * 600;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+    const stars = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: 0xffe6c4, size: 3.2, transparent: true, opacity: 0.85 })
+    );
+    scene.add(stars);
+
+    const smoothstep = (a, b, x) => {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+
+    // Cho phép xoay nhẹ góc nhìn 3D bằng chuột/ngón tay
+    let targetRotY = 0;
+    window.addEventListener("pointermove", (e) => {
+      targetRotY = ((e.clientX / window.innerWidth) - 0.5) * 0.42;
+    });
+
+    // ====== VÒNG LẶP RENDER 3D ======
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      // 1. Mọc cuống hoa (0.9s -> 2.4s)
+      stemMeshes.forEach((s) => {
+        const g = smoothstep(s.userData.delay, s.userData.delay + 1.2, t);
+        s.scale.set(1, Math.max(0.001, g), 1);
+      });
+
+      // 2. Hoa nở 3D (0.25s -> 2.8s)
+      flowerMeshes.forEach((f) => {
+        const b = smoothstep(f.userData.delay, f.userData.delay + 1.1, t);
+        f.scale.setScalar(Math.max(0.001, b));
+      });
+
+      // 3. Nơ ruy-băng bung ra (2.2s -> 3.6s)
+      const rb = smoothstep(2.2, 3.6, t);
+      ribbonGroup.scale.setScalar(Math.max(0.001, rb));
+      ribbonGroup.rotation.z = Math.sin(t * 1.1) * 0.025;
+
+      // 4. Đàn bướm nhỏ bay xoắn ốc 3D quanh bó hoa
+      swarmButterflies.forEach((bf) => {
+        const { angle, radius, speed, yBase, phase } = bf.userData;
+        const intro = smoothstep(0.0, 2.2, t);
+        const ang = angle + t * speed;
+        const r = radius * (0.45 + 0.55 * intro);
+        bf.position.set(
+          Math.cos(ang) * r,
+          yBase + Math.sin(t * 0.8 + phase) * 55 + (1 - intro) * -320,
+          Math.sin(ang) * r + 40
+        );
+        bf.rotation.y = -ang;
+        const flap = 0.25 + 0.85 * Math.abs(Math.sin(t * 7.5 + phase));
+        bf.userData.leftWing.rotation.y = flap;
+        bf.userData.rightWing.rotation.y = -flap;
+      });
+
+      // 5. 6 con bướm chính đậu và bay quanh viền hoa
+      const bfShow = smoothstep(2.4, 3.8, t);
+      mainButterflies.forEach((bf) => {
+        bf.visible = bfShow > 0.02;
+        const { basePos, cfg } = bf.userData;
+        const speed = cfg.flying ? 7.2 : 2.3;
+        const amp = cfg.flying ? 0.95 : 0.35;
+        const flap = 0.22 + amp * Math.abs(Math.sin(t * speed + cfg.phase));
+        bf.userData.leftWing.rotation.y = flap;
+        bf.userData.rightWing.rotation.y = -flap;
+        if (cfg.flying) {
+          bf.position.x = basePos.x + Math.sin(t * 1.3) * 28;
+          bf.position.y = basePos.y + Math.cos(t * 1.7) * 22;
+        }
+      });
+
+      // Bó hoa đung đưa & xoay nhẹ 3D
+      bouquet.rotation.y += (targetRotY + Math.sin(t * 0.38) * 0.14 - bouquet.rotation.y) * 0.05;
+      bouquet.rotation.z = Math.sin(t * 0.55) * 0.018;
+
+      renderer.render(scene, camera);
     }
 
-    function drawButterflyDetailed(x, y, size, angle, spread, fade, glowFlag) {
-      if (fade <= 0.02) return;
-      const [cx, cy] = toCanvas(x, y);
-      const r = size * K * 0.56;
-      const sx = Math.max(0.24, Math.abs(Math.sin(spread)));
+    animate();
 
-      sctx.save();
-      sctx.translate(cx, cy);
-      sctx.rotate(angle);
-      sctx.globalAlpha = fade;
-
-      if (glowFlag) {
-        const gl = sctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r * 2.2);
-        gl.addColorStop(0, "rgba(255,196,112,0.72)");
-        gl.addColorStop(1, "rgba(255,190,104,0)");
-        sctx.fillStyle = gl;
-        sctx.beginPath();
-        sctx.arc(0, 0, r * 2.2, 0, Math.PI * 2);
-        sctx.fill();
-      }
-
-      for (const side of [-1, 1]) {
-        sctx.save();
-        sctx.scale(side * sx, 1);
-
-        const wg = sctx.createRadialGradient(r * 0.1, 0, r * 0.04, r * 0.55, -r * 0.18, r * 1.15);
-        wg.addColorStop(0, "rgba(255,204,132,0.95)");
-        wg.addColorStop(0.55, "rgba(255,224,186,0.88)");
-        wg.addColorStop(1, "rgba(206,218,242,0.72)");
-        sctx.fillStyle = wg;
-
-        // Cánh trước
-        sctx.beginPath();
-        sctx.moveTo(0, 0);
-        sctx.bezierCurveTo(r * 0.35, -r * 0.68, r * 1.12, -r * 0.94, r * 0.94, -r * 0.12);
-        sctx.bezierCurveTo(r * 0.82, r * 0.2, r * 0.36, r * 0.14, 0, 0);
-        sctx.fill();
-        sctx.strokeStyle = "rgba(255,244,224,0.95)";
-        sctx.lineWidth = 1.1 * K;
-        sctx.stroke();
-
-        // Gân cánh trước
-        sctx.strokeStyle = "rgba(255,226,184,0.72)";
-        sctx.lineWidth = 0.75 * K;
-        [
-          [r * 0.88, -r * 0.62],
-          [r * 0.95, -r * 0.36],
-          [r * 0.86, -r * 0.08],
-          [r * 0.62, r * 0.08]
-        ].forEach(([vx, vy]) => {
-          sctx.beginPath();
-          sctx.moveTo(0, 0);
-          sctx.quadraticCurveTo(vx * 0.55, vy * 0.45 - r * 0.08, vx, vy);
-          sctx.stroke();
-        });
-
-        // Cánh sau
-        sctx.fillStyle = wg;
-        sctx.beginPath();
-        sctx.moveTo(0, 0);
-        sctx.bezierCurveTo(r * 0.74, 0.04 * r, r * 0.84, r * 0.56, r * 0.36, r * 0.72);
-        sctx.bezierCurveTo(r * 0.14, r * 0.62, r * 0.04, r * 0.26, 0, 0);
-        sctx.fill();
-        sctx.strokeStyle = "rgba(255,244,224,0.92)";
-        sctx.lineWidth = 1.0 * K;
-        sctx.stroke();
-
-        // Gân cánh sau
-        sctx.strokeStyle = "rgba(255,226,184,0.68)";
-        sctx.lineWidth = 0.7 * K;
-        [[r * 0.66, r * 0.26], [r * 0.56, r * 0.52], [r * 0.30, r * 0.64]].forEach(([vx, vy]) => {
-          sctx.beginPath();
-          sctx.moveTo(0, 0);
-          sctx.lineTo(vx, vy);
-          sctx.stroke();
-        });
-
-        // Râu bướm
-        sctx.strokeStyle = "rgba(255,214,158,0.85)";
-        sctx.lineWidth = 0.8 * K;
-        sctx.beginPath();
-        sctx.moveTo(0, -r * 0.1);
-        sctx.quadraticCurveTo(r * 0.18, -r * 0.46, r * 0.28, -r * 0.58);
-        sctx.stroke();
-
-        sctx.restore();
-      }
-
-      // Thân bướm
-      sctx.fillStyle = "rgb(112,72,40)";
-      sctx.beginPath();
-      sctx.ellipse(0, r * 0.08, r * 0.075, r * 0.32, 0, 0, Math.PI * 2);
-      sctx.fill();
-
-      sctx.restore();
-    }
-
-    const startTime = performance.now();
-
-    function renderFrame(now) {
-      const t = (now - startTime) * 0.001;
-      const sway = Math.sin(t * 0.9) * 4.2;
-
-      sctx.fillStyle = "#000";
-      sctx.fillRect(0, 0, SRC_W, SRC_H);
-
-      // 1. Sao nền
-      for (const st of STARS) {
-        const twinkle = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.1 + st.phase), 2);
-        sctx.fillStyle = `rgba(${st.col},${twinkle})`;
-        sctx.beginPath();
-        sctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
-        sctx.fill();
-      }
-
-      // 2. Cuống hoa mọc từ 1.2s -> 2.8s
-      for (const st of STEMS_DATA) {
-        const grow = smoothstep(1.2 + st.delay, 2.8 + st.delay, t);
-        if (grow <= 0.01) continue;
-        const [tx, ty] = toCanvas(st.fx + sway * 0.7, st.fy);
-        const [kx, ky] = toCanvas(st.kx, st.ky);
-        const [bx, by] = toCanvas(st.footX, st.footY);
-        const ex = tx + (bx - tx) * grow;
-        const ey = ty + (by - ty) * grow;
-        const cx = tx + (kx - tx) * grow;
-        const cy = ty + (ky - ty) * grow;
-
-        const g = sctx.createLinearGradient(tx, ty, ex, ey);
-        g.addColorStop(0, "rgb(46,66,30)");
-        g.addColorStop(0.75, "rgb(88,112,56)");
-        g.addColorStop(1, "rgb(154,170,104)");
-        sctx.strokeStyle = g;
-        sctx.lineWidth = 2.8 * K;
-        sctx.lineCap = "round";
-        sctx.beginPath();
-        sctx.moveTo(tx, ty);
-        sctx.quadraticCurveTo(cx, cy, ex, ey);
-        sctx.stroke();
-      }
-
-      // 3. Hoa nhiều lớp sắc nét, có chiều sâu & viền cánh rõ ràng
-      for (const fl of FLOWERS_DATA) {
-        const bloom = smoothstep(fl.appearDelay, fl.appearDelay + 1.2, t);
-        if (bloom <= 0.01) continue;
-        const [cx, cy] = toCanvas(fl.fx + sway * 0.9, fl.fy);
-        const r = fl.size * K * (0.42 + 0.58 * bloom);
-        const [dark, mid, edge] = PETAL_COLORS[fl.sort];
-
-        for (const p of fl.petals) {
-          const lr = r * (1.2 - p.li * 0.28) * p.lenMul;
-          const pw = lr * (0.42 + p.li * 0.04);
-          sctx.save();
-          sctx.translate(cx, cy);
-          sctx.rotate(p.ang);
-          sctx.globalAlpha = bloom;
-
-          const grad = sctx.createRadialGradient(0, lr * 0.14, lr * 0.05, 0, lr * 0.55, lr * 0.85);
-          grad.addColorStop(0, `rgb(${Math.min(255, dark[0] * p.shade)},${Math.min(255, dark[1] * p.shade)},${Math.min(255, dark[2] * p.shade)})`);
-          grad.addColorStop(0.55, `rgb(${Math.min(255, mid[0] * p.shade)},${Math.min(255, mid[1] * p.shade)},${Math.min(255, mid[2] * p.shade)})`);
-          grad.addColorStop(1, `rgb(${Math.min(255, edge[0] * p.shade)},${Math.min(255, edge[1] * p.shade)},${Math.min(255, edge[2] * p.shade)})`);
-
-          sctx.fillStyle = grad;
-          sctx.beginPath();
-          sctx.ellipse(0, lr * 0.45, pw, lr * 0.50, 0, 0, Math.PI * 2);
-          sctx.fill();
-
-          // Viền cánh mảnh giúp tách bạch từng cánh hoa
-          sctx.strokeStyle = `rgba(255,244,232,${0.32 * bloom})`;
-          sctx.lineWidth = 0.65 * K;
-          sctx.stroke();
-          sctx.restore();
-        }
-
-        // Nhụy vàng nổi bật
-        for (const an of fl.anthers) {
-          const px = cx + Math.cos(an.ang) * (r * an.dist);
-          const py = cy + Math.sin(an.ang) * (r * an.dist);
-          sctx.fillStyle = `rgba(255,210,100,${bloom})`;
-          sctx.beginPath();
-          sctx.arc(px, py, Math.max(1.2, r * 0.065), 0, Math.PI * 2);
-          sctx.fill();
-        }
-      }
-
-      // 4. Ruy-băng organza trong suốt + nút thắt
-      const ribbonReveal = smoothstep(2.4, 4.0, t);
-      const tailSway = Math.sin(t * 1.15) * 9.5;
-      drawSheet(LEFT_TAIL, 0.22, ribbonReveal, tailSway);
-      drawSheet(RIGHT_TAIL, 0.22, ribbonReveal, tailSway * 0.85);
-      drawSheet(LEFT_BOW, 0.30, ribbonReveal, sway * 0.3);
-      drawSheet(RIGHT_BOW, 0.30, ribbonReveal, sway * 0.3);
-
-      if (ribbonReveal > 0.1) {
-        const [kx, ky] = toCanvas(KNOT[0], KNOT[1]);
-        const kg = sctx.createRadialGradient(kx - 4 * K, ky - 4 * K, 2 * K, kx, ky, 22 * K);
-        kg.addColorStop(0, `rgba(255,222,188,${ribbonReveal})`);
-        kg.addColorStop(1, `rgba(206,138,88,${ribbonReveal * 0.95})`);
-        sctx.fillStyle = kg;
-        sctx.beginPath();
-        sctx.ellipse(kx, ky, 17 * K, 20 * K, 0, 0, Math.PI * 2);
-        sctx.fill();
-      }
-
-      // 5. Đàn bướm mở màn bay từ dưới lên
-      for (const b of INTRO_SWARM) {
-        const p = smoothstep(b.delay, b.delay + 1.8, t);
-        const fade = (1 - smoothstep(1.9 + b.delay, 3.2 + b.delay, t)) * smoothstep(0, 0.25, t);
-        if (fade <= 0.02) continue;
-        const bx = b.startX + (b.targetX - b.startX) * p + Math.sin(t * 3 + b.phase) * 14 * (1 - p);
-        const by = b.startY + (b.targetY - b.startY) * p;
-        const spread = 0.3 + 0.85 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
-        drawButterflyDetailed(bx, by, b.size, Math.sin(t * 2 + b.phase) * 0.25, spread, fade, false);
-      }
-
-      // 6. Đàn bướm nhỏ bay lượn quanh hoa
-      const swarmAlpha = smoothstep(3.0, 4.5, t);
-      if (swarmAlpha > 0.02) {
-        for (const b of ORBIT_SWARM) {
-          const lt = Math.max(0, t - 2.6 - b.delay);
-          const cycle = (lt % 10.0) / 10.0;
-          const ang = b.angle + cycle * Math.PI * 2 * b.speed;
-          const reach = b.reach * (0.65 + 0.35 * Math.sin(cycle * Math.PI));
-          const bx = KNOT[0] + Math.cos(ang) * reach;
-          const by = b.baseY - cycle * 190 + Math.sin(ang * 2) * 30;
-          const fade = swarmAlpha * smoothstep(0, 0.15, cycle) * (1 - smoothstep(0.85, 1, cycle));
-          const spread = 0.3 + 0.85 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
-          drawButterflyDetailed(bx, by, b.size, Math.cos(ang) * 0.4, spread, fade * 0.92, false);
-        }
-      }
-
-      // 7. Vệt bụi vàng sau bướm bay
-      const trailAlpha = smoothstep(3.2, 4.6, t);
-      if (trailAlpha > 0.02) {
-        for (let i = 0; i < TRAIL.length - 1; i++) {
-          const [x1, y1] = toCanvas(TRAIL[i][0], TRAIL[i][1]);
-          const [x2, y2] = toCanvas(TRAIL[i + 1][0], TRAIL[i + 1][1]);
-          for (let s = 0; s < 6; s++) {
-            const f = s / 6;
-            const px = x1 + (x2 - x1) * f + Math.sin(t * 2 + i + s) * 3.5;
-            const py = y1 + (y2 - y1) * f + Math.cos(t * 2 + i + s) * 3.5;
-            sctx.fillStyle = `rgba(255,212,136,${trailAlpha * (1 - i / TRAIL.length) * 0.8})`;
-            sctx.beginPath();
-            sctx.arc(px, py, 1.5 * K, 0, Math.PI * 2);
-            sctx.fill();
-          }
-        }
-      }
-
-      // 8. 6 con bướm chính sắc nét, có gân cánh và vỗ cánh nhẹ
-      const bfAppear = smoothstep(2.6, 4.2, t);
-      for (const [bx, by, size, hx, hy, baseSpread, flying, phase] of BUTTERFLIES) {
-        const ang = Math.atan2(hy, hx) + Math.PI / 2;
-        const spread = flying
-          ? 0.32 + 0.88 * (0.5 + 0.5 * Math.sin(t * 7.2 + phase))
-          : baseSpread + 0.16 * Math.sin(t * 2.2 + phase);
-        const fx = bx + (flying ? Math.sin(t * 1.4) * 18 : sway * 0.9);
-        const fy = by + (flying ? Math.cos(t * 1.8) * 14 : 0);
-        drawButterflyDetailed(fx, fy, size, ang, spread, bfAppear, flying);
-      }
-
-      // 9. Tia lấp lánh
-      for (const sp of SPARKLES) {
-        const shine = Math.pow(0.5 + 0.5 * Math.sin(t * 2.8 + sp.phase), 6);
-        if (shine < 0.08) continue;
-        const [px, py] = toCanvas(sp.x + sway * 0.85, sp.y);
-        const arm = sp.arm * K * shine;
-        sctx.strokeStyle = `rgba(255,240,212,${shine})`;
-        sctx.lineWidth = 1.2 * K;
-        sctx.beginPath();
-        sctx.moveTo(px - arm, py); sctx.lineTo(px + arm, py);
-        sctx.moveTo(px, py - arm); sctx.lineTo(px, py + arm);
-        sctx.stroke();
-      }
-
-      // ====== XUẤT LÊN CANVAS CHÍNH: RÕ NÉT + PHỦ TEXT ART TINH TẾ ======
-      ctx.fillStyle = "#000";
-      ctx.fillRect(0, 0, OUT_W, OUT_H);
-
-      // Lớp bloom nhẹ tạo hào quang ấm giống video
-      ctx.save();
-      ctx.filter = "blur(14px)";
-      ctx.globalAlpha = 0.38;
-      ctx.drawImage(srcCanvas, 0, 0, OUT_W, OUT_H);
-      ctx.restore();
-
-      // Lớp ảnh hoa & bướm sắc nét tuyệt đối
-      ctx.drawImage(srcCanvas, 0, 0, OUT_W, OUT_H);
-
-      // Phủ lớp chữ ASCII siêu mảnh lên trên vùng sáng để giữ chất diamondart mà không làm mờ cánh hoa/bướm
-      ctx.save();
-      ctx.globalCompositeOperation = "overlay";
-      ctx.fillStyle = asciiPattern;
-      ctx.fillRect(0, 0, OUT_W, OUT_H);
-      ctx.restore();
-
-      requestAnimationFrame(renderFrame);
-    }
-
-    requestAnimationFrame(renderFrame);
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
   </script>
 </body>
 </html>
