@@ -37,8 +37,8 @@
       right: 16px;
       bottom: 16px;
       z-index: 20;
-      background: rgba(20, 18, 16, 0.72);
-      border: 1px solid rgba(255, 208, 172, 0.42);
+      background: rgba(20, 18, 16, 0.75);
+      border: 1px solid rgba(255, 208, 172, 0.45);
       color: #ffe8d0;
       font-family: inherit;
       font-size: 13px;
@@ -59,7 +59,6 @@
     <canvas id="out"></canvas>
   </div>
 
-  <!-- Đặt file nhạc của bạn cùng thư mục với tên music.mp3 -->
   <audio id="bgm" src="music.mp3" autoplay loop playsinline preload="auto"></audio>
   <button id="music-btn" type="button">♪ Phát nhạc</button>
 
@@ -83,18 +82,12 @@
       if (userPaused) return;
       const p = audio.play();
       if (p !== undefined) {
-        p.then(() => {
-          updateMusicUI();
-        }).catch(() => {
-          updateMusicUI();
-        });
+        p.then(updateMusicUI).catch(updateMusicUI);
       }
     }
 
-    // Thử tự phát ngay khi tải trang
     tryAutoPlay();
     window.addEventListener("load", tryAutoPlay);
-    // Nếu trình duyệt chặn autoplay, tự phát ngay ở lần chạm/click đầu tiên bất kỳ đâu
     ["pointerdown", "touchstart", "click", "keydown"].forEach((evt) => {
       window.addEventListener(evt, () => {
         if (!userPaused && audio.paused) tryAutoPlay();
@@ -115,9 +108,9 @@
       }
     });
 
-    // ====== CẤU HÌNH ĐỒ HỌA & TRÌNH TỰ CHUYỂN ĐỘNG GIỐNG VIDEO ======
-    const OUT_W = 540, OUT_H = 960;
-    const SRC_W = 270, SRC_H = 480;
+    // ====== CẤU HÌNH ĐỘ NÉT CAO ======
+    const OUT_W = 1080, OUT_H = 1920;
+    const SRC_W = 540, SRC_H = 960;
     const FRAME_WIDTH = 740.0;
     const CAMERA_CENTER = [346.0, 688.0];
     const K = SRC_W / FRAME_WIDTH;
@@ -145,9 +138,9 @@
     ];
 
     const PETAL_COLORS = [
-      [[224, 130, 84], [255, 208, 172]],
-      [[236, 164, 92], [255, 224, 188]],
-      [[222, 208, 180], [252, 248, 244]]
+      [[196, 98, 56], [236, 148, 98], [255, 218, 186]],  // PEACH
+      [[208, 132, 68], [244, 184, 120], [255, 236, 204]], // CREAM
+      [[188, 174, 150], [228, 220, 204], [255, 252, 248]] // WHITE
     ];
 
     const KNOT = [347.0, 733.0];
@@ -157,28 +150,18 @@
     const RIGHT_TAIL = [[[350,744],[358,747],[366,744]],[[362,812],[382,811],[402,800]],[[392,884],[413,880],[434,868]],[[411,964],[433,960],[456,950]],[[411,1054],[434,1056],[459,1046]],[[386,1146],[408,1154],[430,1161]]];
 
     const BUTTERFLIES = [
-      [203, 297, 112, 0.30, -0.95, 0.20, false, 0.0],
+      [203, 297, 112, 0.30, -0.95, 0.45, false, 0.0],
       [508, 318, 116, -0.34, -0.92, 0.74, false, 1.3],
-      [282.8, 647.3, 92, -0.94, -0.31, 1.05, true, 2.4],
-      [98, 634, 78, 0.22, -0.95, 0.71, false, 3.6],
-      [612, 548, 58, -0.42, -0.88, 0.56, false, 4.7],
-      [66, 462, 50, 0.55, -0.82, 0.40, false, 5.5]
+      [282.8, 647.3, 96, -0.94, -0.31, 1.05, true, 2.4],
+      [98, 634, 80, 0.22, -0.95, 0.71, false, 3.6],
+      [612, 548, 62, -0.42, -0.88, 0.56, false, 4.7],
+      [66, 462, 54, 0.55, -0.82, 0.48, false, 5.5]
     ];
 
     const TRAIL = [
       [282.8, 649.0], [373.6, 648.2], [459.2, 650.2], [531.5, 645.5], [584.9, 623.5],
       [617.5, 583.2], [630.4, 532.9], [620.2, 473.0], [600.7, 433.9], [591.9, 423.8]
     ];
-
-    const WORDS = {
-      1: "blossom",
-      2: "pollen",
-      3: "stem",
-      4: "organza",
-      5: "butterfly",
-      6: "·*",
-      7: "*+·"
-    };
 
     function mulberry32(a) {
       return function () {
@@ -207,7 +190,7 @@
       return { fx, fy, footX, footY, kx, ky: KNOT[1], delay: rng() * 0.45 };
     });
 
-    const FLOWERS_DATA = FLOWERS.map(([fx, fy, size, sort], i) => {
+    const FLOWERS_DATA = FLOWERS.map(([fx, fy, size, sort]) => {
       const layers = sort === WHITE ? [6, 5] : [8, 7, 5];
       const petals = [];
       layers.forEach((count, li) => {
@@ -216,22 +199,18 @@
           petals.push({
             li,
             ang: rot0 + (p / count) * Math.PI * 2 + (rng() - 0.5) * 0.22,
-            shade: 0.78 + rng() * 0.30
+            shade: 0.78 + rng() * 0.28,
+            lenMul: 0.90 + rng() * 0.16
           });
         }
       });
-      const anthers = Array.from({ length: 10 }, (_, k) => ({
+      const anthers = Array.from({ length: 14 }, (_, k) => ({
         ang: k * 2.39996,
-        dist: 0.2 * Math.sqrt(rng())
+        dist: 0.19 * Math.sqrt(rng())
       }));
-      return {
-        fx, fy, size, sort,
-        appearDelay: 0.3 + rng() * 0.9,
-        petals, anthers
-      };
+      return { fx, fy, size, sort, appearDelay: 0.25 + rng() * 0.9, petals, anthers };
     });
 
-    // Đàn bướm mở màn (00:00 -> 00:03): bay từ dưới tụ lên rồi xoay thành các con bướm nhỏ
     const INTRO_SWARM = Array.from({ length: 24 }, (_, i) => ({
       startX: 110 + rng() * 480,
       startY: 760 + rng() * 260,
@@ -245,61 +224,63 @@
 
     const ORBIT_SWARM = Array.from({ length: 14 }, (_, i) => ({
       angle: (i / 14) * Math.PI * 2 + rng() * 0.4,
-      reach: 130 + rng() * 195,
+      reach: 135 + rng() * 195,
       speed: 0.45 + rng() * 0.5,
       baseY: 300 + rng() * 290,
-      size: 26 + rng() * 13,
+      size: 28 + rng() * 14,
       phase: rng() * Math.PI * 2,
       flap: 5.5 + rng() * 3.5,
       delay: i * 0.12
     }));
 
-    const STARS = Array.from({ length: 240 }, () => ({
+    const STARS = Array.from({ length: 300 }, () => ({
       x: rng() * SRC_W,
       y: rng() * SRC_H,
-      r: 0.5 + Math.pow(rng(), 3) * 1.3,
+      r: 0.5 + Math.pow(rng(), 3) * 1.5,
       phase: rng() * Math.PI * 2,
       col: ["255,238,214", "255,206,146", "206,220,255"][Math.floor(rng() * 3)]
     }));
 
-    const SPARKLES = Array.from({ length: 34 }, (_, i) => {
+    const SPARKLES = Array.from({ length: 38 }, (_, i) => {
       const fl = FLOWERS[i % FLOWERS.length];
       const ang = rng() * Math.PI * 2;
       return {
         x: fl[0] + Math.cos(ang) * fl[2] * 0.9,
         y: fl[1] + Math.sin(ang) * fl[2] * 0.9,
         phase: rng() * Math.PI * 2,
-        arm: 6 + rng() * 12
+        arm: 8 + rng() * 16
       };
     });
 
     const srcCanvas = document.createElement("canvas");
     srcCanvas.width = SRC_W;
     srcCanvas.height = SRC_H;
-    const sctx = srcCanvas.getContext("2d", { willReadFrequently: true });
+    const sctx = srcCanvas.getContext("2d");
 
-    const kindCanvas = document.createElement("canvas");
-    kindCanvas.width = SRC_W;
-    kindCanvas.height = SRC_H;
-    const kctx = kindCanvas.getContext("2d", { willReadFrequently: true });
+    // Tạo pattern lưới chữ ASCII siêu mảnh (vẽ 1 lần, không tốn CPU)
+    const asciiPatternCanvas = document.createElement("canvas");
+    asciiPatternCanvas.width = 160;
+    asciiPatternCanvas.height = 120;
+    const pctx = asciiPatternCanvas.getContext("2d");
+    pctx.fillStyle = "rgba(0,0,0,0)";
+    pctx.clearRect(0, 0, 160, 120);
+    pctx.fillStyle = "rgba(255,255,255,0.28)";
+    pctx.font = "bold 7px Consolas, 'Courier New', monospace";
+    const words = ["blossom", "butterfly", "organza", "pollen", "stem"];
+    for (let y = 7; y < 120; y += 8) {
+      const line = words[Math.floor(y / 8) % words.length].repeat(6);
+      pctx.fillText(line, 0, y);
+    }
 
     const out = document.getElementById("out");
     out.width = OUT_W;
     out.height = OUT_H;
     const ctx = out.getContext("2d");
 
-    const CELL = 5;
-    const COLS = Math.floor(OUT_W / CELL);
-    const ROWS = Math.floor(OUT_H / CELL);
-
-    function setKind(val) {
-      kctx.fillStyle = `rgb(${val},${val},${val})`;
-      kctx.strokeStyle = `rgb(${val},${val},${val})`;
-    }
+    const asciiPattern = ctx.createPattern(asciiPatternCanvas, "repeat");
 
     function drawSheet(rows, alpha, reveal, swayX) {
       if (reveal <= 0.01) return;
-      setKind(4);
       sctx.save();
       sctx.globalAlpha = reveal;
       sctx.beginPath();
@@ -315,34 +296,34 @@
       sctx.closePath();
 
       const grad = sctx.createLinearGradient(0, toCanvas(0, 640)[1], 0, toCanvas(0, 1140)[1]);
-      grad.addColorStop(0, `rgba(246,224,204,${alpha + 0.16})`);
-      grad.addColorStop(0.5, `rgba(246,224,204,${alpha})`);
-      grad.addColorStop(1, `rgba(236,176,124,${alpha + 0.14})`);
+      grad.addColorStop(0, `rgba(248,228,210,${alpha + 0.14})`);
+      grad.addColorStop(0.5, `rgba(242,216,192,${alpha})`);
+      grad.addColorStop(1, `rgba(232,174,126,${alpha + 0.16})`);
       sctx.fillStyle = grad;
       sctx.fill();
-      sctx.strokeStyle = "rgba(255,232,208,0.85)";
-      sctx.lineWidth = 1.6 * K;
+
+      // Viền sáng sắc nét cho dải ruy-băng organza
+      sctx.strokeStyle = "rgba(255,238,218,0.92)";
+      sctx.lineWidth = 1.8 * K;
+      sctx.stroke();
+
+      // Đường gân nếp gấp giữa dải
+      sctx.beginPath();
+      for (let i = 0; i <= maxIdx; i++) {
+        const [x, y] = toCanvas(rows[i][1][0], rows[i][1][1], swayX * (i / rows.length));
+        if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+      }
+      sctx.strokeStyle = "rgba(255,236,210,0.4)";
+      sctx.lineWidth = 1.2 * K;
       sctx.stroke();
       sctx.restore();
-
-      kctx.beginPath();
-      for (let i = 0; i <= maxIdx; i++) {
-        const [x, y] = toCanvas(rows[i][0][0], rows[i][0][1], swayX * (i / rows.length));
-        if (i === 0) kctx.moveTo(x, y); else kctx.lineTo(x, y);
-      }
-      for (let i = maxIdx; i >= 0; i--) {
-        const [x, y] = toCanvas(rows[i][2][0], rows[i][2][1], swayX * (i / rows.length));
-        kctx.lineTo(x, y);
-      }
-      kctx.closePath();
-      kctx.fill();
     }
 
-    function drawButterfly(x, y, size, angle, spread, fade, glowFlag) {
+    function drawButterflyDetailed(x, y, size, angle, spread, fade, glowFlag) {
       if (fade <= 0.02) return;
       const [cx, cy] = toCanvas(x, y);
       const r = size * K * 0.56;
-      const sx = Math.max(0.2, Math.abs(Math.sin(spread)));
+      const sx = Math.max(0.24, Math.abs(Math.sin(spread)));
 
       sctx.save();
       sctx.translate(cx, cy);
@@ -350,8 +331,8 @@
       sctx.globalAlpha = fade;
 
       if (glowFlag) {
-        const gl = sctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 2.2);
-        gl.addColorStop(0, "rgba(255,190,104,0.72)");
+        const gl = sctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r * 2.2);
+        gl.addColorStop(0, "rgba(255,196,112,0.72)");
         gl.addColorStop(1, "rgba(255,190,104,0)");
         sctx.fillStyle = gl;
         sctx.beginPath();
@@ -362,39 +343,77 @@
       for (const side of [-1, 1]) {
         sctx.save();
         sctx.scale(side * sx, 1);
-        const wg = sctx.createRadialGradient(0, 0, r * 0.05, r * 0.6, -r * 0.2, r * 1.1);
-        wg.addColorStop(0, "rgba(255,196,124,0.95)");
-        wg.addColorStop(0.6, "rgba(255,214,168,0.85)");
-        wg.addColorStop(1, "rgba(206,214,236,0.65)");
+
+        const wg = sctx.createRadialGradient(r * 0.1, 0, r * 0.04, r * 0.55, -r * 0.18, r * 1.15);
+        wg.addColorStop(0, "rgba(255,204,132,0.95)");
+        wg.addColorStop(0.55, "rgba(255,224,186,0.88)");
+        wg.addColorStop(1, "rgba(206,218,242,0.72)");
         sctx.fillStyle = wg;
 
+        // Cánh trước
         sctx.beginPath();
         sctx.moveTo(0, 0);
-        sctx.bezierCurveTo(r * 0.4, -r * 0.65, r * 1.1, -r * 0.9, r * 0.92, -r * 0.1);
-        sctx.bezierCurveTo(r * 0.8, r * 0.18, r * 0.35, r * 0.12, 0, 0);
+        sctx.bezierCurveTo(r * 0.35, -r * 0.68, r * 1.12, -r * 0.94, r * 0.94, -r * 0.12);
+        sctx.bezierCurveTo(r * 0.82, r * 0.2, r * 0.36, r * 0.14, 0, 0);
         sctx.fill();
-        sctx.strokeStyle = "rgba(255,236,204,0.85)";
+        sctx.strokeStyle = "rgba(255,244,224,0.95)";
+        sctx.lineWidth = 1.1 * K;
+        sctx.stroke();
+
+        // Gân cánh trước
+        sctx.strokeStyle = "rgba(255,226,184,0.72)";
+        sctx.lineWidth = 0.75 * K;
+        [
+          [r * 0.88, -r * 0.62],
+          [r * 0.95, -r * 0.36],
+          [r * 0.86, -r * 0.08],
+          [r * 0.62, r * 0.08]
+        ].forEach(([vx, vy]) => {
+          sctx.beginPath();
+          sctx.moveTo(0, 0);
+          sctx.quadraticCurveTo(vx * 0.55, vy * 0.45 - r * 0.08, vx, vy);
+          sctx.stroke();
+        });
+
+        // Cánh sau
+        sctx.fillStyle = wg;
+        sctx.beginPath();
+        sctx.moveTo(0, 0);
+        sctx.bezierCurveTo(r * 0.74, 0.04 * r, r * 0.84, r * 0.56, r * 0.36, r * 0.72);
+        sctx.bezierCurveTo(r * 0.14, r * 0.62, r * 0.04, r * 0.26, 0, 0);
+        sctx.fill();
+        sctx.strokeStyle = "rgba(255,244,224,0.92)";
         sctx.lineWidth = 1.0 * K;
         sctx.stroke();
 
+        // Gân cánh sau
+        sctx.strokeStyle = "rgba(255,226,184,0.68)";
+        sctx.lineWidth = 0.7 * K;
+        [[r * 0.66, r * 0.26], [r * 0.56, r * 0.52], [r * 0.30, r * 0.64]].forEach(([vx, vy]) => {
+          sctx.beginPath();
+          sctx.moveTo(0, 0);
+          sctx.lineTo(vx, vy);
+          sctx.stroke();
+        });
+
+        // Râu bướm
+        sctx.strokeStyle = "rgba(255,214,158,0.85)";
+        sctx.lineWidth = 0.8 * K;
         sctx.beginPath();
-        sctx.moveTo(0, 0);
-        sctx.bezierCurveTo(r * 0.72, 0.05 * r, r * 0.82, r * 0.55, r * 0.35, r * 0.7);
-        sctx.bezierCurveTo(r * 0.15, r * 0.6, r * 0.05, r * 0.25, 0, 0);
-        sctx.fill();
+        sctx.moveTo(0, -r * 0.1);
+        sctx.quadraticCurveTo(r * 0.18, -r * 0.46, r * 0.28, -r * 0.58);
         sctx.stroke();
+
         sctx.restore();
       }
-      sctx.restore();
 
-      kctx.save();
-      kctx.translate(cx, cy);
-      kctx.rotate(angle);
-      setKind(5);
-      kctx.beginPath();
-      kctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
-      kctx.fill();
-      kctx.restore();
+      // Thân bướm
+      sctx.fillStyle = "rgb(112,72,40)";
+      sctx.beginPath();
+      sctx.ellipse(0, r * 0.08, r * 0.075, r * 0.32, 0, 0, Math.PI * 2);
+      sctx.fill();
+
+      sctx.restore();
     }
 
     const startTime = performance.now();
@@ -405,10 +424,8 @@
 
       sctx.fillStyle = "#000";
       sctx.fillRect(0, 0, SRC_W, SRC_H);
-      kctx.fillStyle = "#000";
-      kctx.fillRect(0, 0, SRC_W, SRC_H);
 
-      // Sao nền
+      // 1. Sao nền
       for (const st of STARS) {
         const twinkle = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.1 + st.phase), 2);
         sctx.fillStyle = `rgba(${st.col},${twinkle})`;
@@ -417,8 +434,7 @@
         sctx.fill();
       }
 
-      // 1. Cuống hoa mọc từ 1.2s -> 2.8s (đúng nhịp trong video)
-      setKind(3);
+      // 2. Cuống hoa mọc từ 1.2s -> 2.8s
       for (const st of STEMS_DATA) {
         const grow = smoothstep(1.2 + st.delay, 2.8 + st.delay, t);
         if (grow <= 0.01) continue;
@@ -431,101 +447,93 @@
         const cy = ty + (ky - ty) * grow;
 
         const g = sctx.createLinearGradient(tx, ty, ex, ey);
-        g.addColorStop(0, "rgb(52,70,34)");
-        g.addColorStop(0.75, "rgb(84,104,54)");
-        g.addColorStop(1, "rgb(148,160,96)");
+        g.addColorStop(0, "rgb(46,66,30)");
+        g.addColorStop(0.75, "rgb(88,112,56)");
+        g.addColorStop(1, "rgb(154,170,104)");
         sctx.strokeStyle = g;
-        sctx.lineWidth = 2.6 * K;
+        sctx.lineWidth = 2.8 * K;
         sctx.lineCap = "round";
         sctx.beginPath();
         sctx.moveTo(tx, ty);
         sctx.quadraticCurveTo(cx, cy, ex, ey);
         sctx.stroke();
-
-        kctx.lineWidth = 3 * K;
-        kctx.beginPath();
-        kctx.moveTo(tx, ty);
-        kctx.quadraticCurveTo(cx, cy, ex, ey);
-        kctx.stroke();
       }
 
-      // 2. Bó hoa hiện rõ từ 0.3s -> 2.4s
+      // 3. Hoa nhiều lớp sắc nét, có chiều sâu & viền cánh rõ ràng
       for (const fl of FLOWERS_DATA) {
         const bloom = smoothstep(fl.appearDelay, fl.appearDelay + 1.2, t);
         if (bloom <= 0.01) continue;
         const [cx, cy] = toCanvas(fl.fx + sway * 0.9, fl.fy);
-        const r = fl.size * K * (0.4 + 0.6 * bloom);
-        const [base, edge] = PETAL_COLORS[fl.sort];
+        const r = fl.size * K * (0.42 + 0.58 * bloom);
+        const [dark, mid, edge] = PETAL_COLORS[fl.sort];
 
         for (const p of fl.petals) {
-          const lr = r * (1.18 - p.li * 0.28);
+          const lr = r * (1.2 - p.li * 0.28) * p.lenMul;
           const pw = lr * (0.42 + p.li * 0.04);
           sctx.save();
           sctx.translate(cx, cy);
           sctx.rotate(p.ang);
           sctx.globalAlpha = bloom;
-          const grad = sctx.createRadialGradient(0, lr * 0.15, lr * 0.05, 0, lr * 0.55, lr * 0.9);
-          grad.addColorStop(0, `rgb(${Math.min(255, base[0] * p.shade)},${Math.min(255, base[1] * p.shade)},${Math.min(255, base[2] * p.shade)})`);
-          grad.addColorStop(0.75, `rgb(${Math.min(255, edge[0] * p.shade)},${Math.min(255, edge[1] * p.shade)},${Math.min(255, edge[2] * p.shade)})`);
-          grad.addColorStop(1, `rgba(${edge[0]},${edge[1]},${edge[2]},0.25)`);
+
+          const grad = sctx.createRadialGradient(0, lr * 0.14, lr * 0.05, 0, lr * 0.55, lr * 0.85);
+          grad.addColorStop(0, `rgb(${Math.min(255, dark[0] * p.shade)},${Math.min(255, dark[1] * p.shade)},${Math.min(255, dark[2] * p.shade)})`);
+          grad.addColorStop(0.55, `rgb(${Math.min(255, mid[0] * p.shade)},${Math.min(255, mid[1] * p.shade)},${Math.min(255, mid[2] * p.shade)})`);
+          grad.addColorStop(1, `rgb(${Math.min(255, edge[0] * p.shade)},${Math.min(255, edge[1] * p.shade)},${Math.min(255, edge[2] * p.shade)})`);
+
           sctx.fillStyle = grad;
           sctx.beginPath();
-          sctx.ellipse(0, lr * 0.45, pw, lr * 0.52, 0, 0, Math.PI * 2);
+          sctx.ellipse(0, lr * 0.45, pw, lr * 0.50, 0, 0, Math.PI * 2);
           sctx.fill();
-          sctx.restore();
 
-          kctx.save();
-          kctx.translate(cx, cy);
-          kctx.rotate(p.ang);
-          setKind(1);
-          kctx.beginPath();
-          kctx.ellipse(0, lr * 0.45, pw, lr * 0.52, 0, 0, Math.PI * 2);
-          kctx.fill();
-          kctx.restore();
+          // Viền cánh mảnh giúp tách bạch từng cánh hoa
+          sctx.strokeStyle = `rgba(255,244,232,${0.32 * bloom})`;
+          sctx.lineWidth = 0.65 * K;
+          sctx.stroke();
+          sctx.restore();
         }
 
+        // Nhụy vàng nổi bật
         for (const an of fl.anthers) {
           const px = cx + Math.cos(an.ang) * (r * an.dist);
           const py = cy + Math.sin(an.ang) * (r * an.dist);
-          sctx.fillStyle = `rgba(255,206,96,${bloom})`;
+          sctx.fillStyle = `rgba(255,210,100,${bloom})`;
           sctx.beginPath();
-          sctx.arc(px, py, Math.max(1.1, r * 0.06), 0, Math.PI * 2);
+          sctx.arc(px, py, Math.max(1.2, r * 0.065), 0, Math.PI * 2);
           sctx.fill();
-          setKind(2);
-          kctx.beginPath();
-          kctx.arc(px, py, Math.max(1.3, r * 0.07), 0, Math.PI * 2);
-          kctx.fill();
         }
       }
 
-      // 3. Ruy-băng organza bung ra từ 2.4s -> 4.0s
+      // 4. Ruy-băng organza trong suốt + nút thắt
       const ribbonReveal = smoothstep(2.4, 4.0, t);
       const tailSway = Math.sin(t * 1.15) * 9.5;
-      drawSheet(LEFT_TAIL, 0.25, ribbonReveal, tailSway);
-      drawSheet(RIGHT_TAIL, 0.25, ribbonReveal, tailSway * 0.85);
-      drawSheet(LEFT_BOW, 0.34, ribbonReveal, sway * 0.3);
-      drawSheet(RIGHT_BOW, 0.34, ribbonReveal, sway * 0.3);
+      drawSheet(LEFT_TAIL, 0.22, ribbonReveal, tailSway);
+      drawSheet(RIGHT_TAIL, 0.22, ribbonReveal, tailSway * 0.85);
+      drawSheet(LEFT_BOW, 0.30, ribbonReveal, sway * 0.3);
+      drawSheet(RIGHT_BOW, 0.30, ribbonReveal, sway * 0.3);
 
       if (ribbonReveal > 0.1) {
         const [kx, ky] = toCanvas(KNOT[0], KNOT[1]);
-        sctx.fillStyle = `rgba(236,176,124,${ribbonReveal * 0.95})`;
+        const kg = sctx.createRadialGradient(kx - 4 * K, ky - 4 * K, 2 * K, kx, ky, 22 * K);
+        kg.addColorStop(0, `rgba(255,222,188,${ribbonReveal})`);
+        kg.addColorStop(1, `rgba(206,138,88,${ribbonReveal * 0.95})`);
+        sctx.fillStyle = kg;
         sctx.beginPath();
         sctx.ellipse(kx, ky, 17 * K, 20 * K, 0, 0, Math.PI * 2);
         sctx.fill();
       }
 
-      // 4. Đàn bướm mở màn bay từ dưới lên tụ lại (00:00 -> 00:03)
+      // 5. Đàn bướm mở màn bay từ dưới lên
       for (const b of INTRO_SWARM) {
         const p = smoothstep(b.delay, b.delay + 1.8, t);
         const fade = (1 - smoothstep(1.9 + b.delay, 3.2 + b.delay, t)) * smoothstep(0, 0.25, t);
         if (fade <= 0.02) continue;
         const bx = b.startX + (b.targetX - b.startX) * p + Math.sin(t * 3 + b.phase) * 14 * (1 - p);
         const by = b.startY + (b.targetY - b.startY) * p;
-        const spread = 0.25 + 0.9 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
-        drawButterfly(bx, by, b.size, Math.sin(t * 2 + b.phase) * 0.25, spread, fade, false);
+        const spread = 0.3 + 0.85 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
+        drawButterflyDetailed(bx, by, b.size, Math.sin(t * 2 + b.phase) * 0.25, spread, fade, false);
       }
 
-      // 5. Đàn bướm nhỏ bay lượn quanh hoa sau khi hoa đã nở (từ 3.0s trở đi)
+      // 6. Đàn bướm nhỏ bay lượn quanh hoa
       const swarmAlpha = smoothstep(3.0, 4.5, t);
       if (swarmAlpha > 0.02) {
         for (const b of ORBIT_SWARM) {
@@ -536,96 +544,75 @@
           const bx = KNOT[0] + Math.cos(ang) * reach;
           const by = b.baseY - cycle * 190 + Math.sin(ang * 2) * 30;
           const fade = swarmAlpha * smoothstep(0, 0.15, cycle) * (1 - smoothstep(0.85, 1, cycle));
-          const spread = 0.25 + 0.85 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
-          drawButterfly(bx, by, b.size, Math.cos(ang) * 0.4, spread, fade * 0.9, false);
+          const spread = 0.3 + 0.85 * (0.5 + 0.5 * Math.sin(t * b.flap + b.phase));
+          drawButterflyDetailed(bx, by, b.size, Math.cos(ang) * 0.4, spread, fade * 0.92, false);
         }
       }
 
-      // 6. Vệt sáng vàng phía sau con bướm bay (xuất hiện từ 3.2s)
+      // 7. Vệt bụi vàng sau bướm bay
       const trailAlpha = smoothstep(3.2, 4.6, t);
       if (trailAlpha > 0.02) {
         for (let i = 0; i < TRAIL.length - 1; i++) {
           const [x1, y1] = toCanvas(TRAIL[i][0], TRAIL[i][1]);
           const [x2, y2] = toCanvas(TRAIL[i + 1][0], TRAIL[i + 1][1]);
-          for (let s = 0; s < 5; s++) {
-            const f = s / 5;
+          for (let s = 0; s < 6; s++) {
+            const f = s / 6;
             const px = x1 + (x2 - x1) * f + Math.sin(t * 2 + i + s) * 3.5;
             const py = y1 + (y2 - y1) * f + Math.cos(t * 2 + i + s) * 3.5;
-            sctx.fillStyle = `rgba(255,204,126,${trailAlpha * (1 - i / TRAIL.length) * 0.75})`;
+            sctx.fillStyle = `rgba(255,212,136,${trailAlpha * (1 - i / TRAIL.length) * 0.8})`;
             sctx.beginPath();
-            sctx.arc(px, py, 1.4 * K, 0, Math.PI * 2);
+            sctx.arc(px, py, 1.5 * K, 0, Math.PI * 2);
             sctx.fill();
-            setKind(6);
-            kctx.beginPath();
-            kctx.arc(px, py, 2 * K, 0, Math.PI * 2);
-            kctx.fill();
           }
         }
       }
 
-      // 7. 6 con bướm lớn đậu quanh viền hoa & vỗ cánh
+      // 8. 6 con bướm chính sắc nét, có gân cánh và vỗ cánh nhẹ
       const bfAppear = smoothstep(2.6, 4.2, t);
       for (const [bx, by, size, hx, hy, baseSpread, flying, phase] of BUTTERFLIES) {
         const ang = Math.atan2(hy, hx) + Math.PI / 2;
         const spread = flying
-          ? 0.25 + 0.95 * (0.5 + 0.5 * Math.sin(t * 7.2 + phase))
-          : baseSpread + 0.18 * Math.sin(t * 2.2 + phase);
+          ? 0.32 + 0.88 * (0.5 + 0.5 * Math.sin(t * 7.2 + phase))
+          : baseSpread + 0.16 * Math.sin(t * 2.2 + phase);
         const fx = bx + (flying ? Math.sin(t * 1.4) * 18 : sway * 0.9);
         const fy = by + (flying ? Math.cos(t * 1.8) * 14 : 0);
-        drawButterfly(fx, fy, size, ang, spread, bfAppear, flying);
+        drawButterflyDetailed(fx, fy, size, ang, spread, bfAppear, flying);
       }
 
-      // 8. Tia lấp lánh
+      // 9. Tia lấp lánh
       for (const sp of SPARKLES) {
         const shine = Math.pow(0.5 + 0.5 * Math.sin(t * 2.8 + sp.phase), 6);
         if (shine < 0.08) continue;
         const [px, py] = toCanvas(sp.x + sway * 0.85, sp.y);
         const arm = sp.arm * K * shine;
-        sctx.strokeStyle = `rgba(255,236,204,${shine})`;
-        sctx.lineWidth = 1.1 * K;
+        sctx.strokeStyle = `rgba(255,240,212,${shine})`;
+        sctx.lineWidth = 1.2 * K;
         sctx.beginPath();
         sctx.moveTo(px - arm, py); sctx.lineTo(px + arm, py);
         sctx.moveTo(px, py - arm); sctx.lineTo(px, py + arm);
         sctx.stroke();
-        setKind(7);
-        kctx.beginPath();
-        kctx.arc(px, py, 2.5 * K, 0, Math.PI * 2);
-        kctx.fill();
       }
 
-      // ====== CHUYỂN SANG LƯỚI KÝ TỰ ASCII / TEXT ART ======
+      // ====== XUẤT LÊN CANVAS CHÍNH: RÕ NÉT + PHỦ TEXT ART TINH TẾ ======
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, OUT_W, OUT_H);
 
+      // Lớp bloom nhẹ tạo hào quang ấm giống video
       ctx.save();
-      ctx.filter = "blur(10px)";
-      ctx.globalAlpha = 0.45;
+      ctx.filter = "blur(14px)";
+      ctx.globalAlpha = 0.38;
       ctx.drawImage(srcCanvas, 0, 0, OUT_W, OUT_H);
       ctx.restore();
 
-      const img = sctx.getImageData(0, 0, SRC_W, SRC_H).data;
-      const kimg = kctx.getImageData(0, 0, SRC_W, SRC_H).data;
+      // Lớp ảnh hoa & bướm sắc nét tuyệt đối
+      ctx.drawImage(srcCanvas, 0, 0, OUT_W, OUT_H);
 
-      ctx.font = "bold 5.6px Consolas, 'JetBrains Mono', 'Courier New', monospace";
-      ctx.textBaseline = "top";
-
-      for (let r = 0; r < ROWS; r++) {
-        const sy = Math.min(SRC_H - 1, Math.floor((r + 0.5) * SRC_H / ROWS));
-        for (let c = 0; c < COLS; c++) {
-          const sx = Math.min(SRC_W - 1, Math.floor((c + 0.5) * SRC_W / COLS));
-          const idx = (sy * SRC_W + sx) * 4;
-          const R = img[idx], G = img[idx + 1], B = img[idx + 2];
-          if (Math.max(R, G, B) < 16) continue;
-
-          const kind = kimg[idx];
-          const word = WORDS[kind] || "·*";
-          const ch = word[(c + 5 * r) % word.length];
-
-          const bright = 1.42;
-          ctx.fillStyle = `rgb(${Math.min(255, R * bright)},${Math.min(255, G * bright)},${Math.min(255, B * bright)})`;
-          ctx.fillText(ch, c * CELL, r * CELL);
-        }
-      }
+      // Phủ lớp chữ ASCII siêu mảnh lên trên vùng sáng để giữ chất diamondart mà không làm mờ cánh hoa/bướm
+      ctx.save();
+      ctx.globalCompositeOperation = "overlay";
+      ctx.fillStyle = asciiPattern;
+      ctx.fillRect(0, 0, OUT_W, OUT_H);
+      ctx.restore();
 
       requestAnimationFrame(renderFrame);
     }
